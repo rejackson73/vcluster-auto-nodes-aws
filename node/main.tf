@@ -28,9 +28,15 @@ module "validation" {
   region = var.vcluster.properties["region"]
 }
 
+# The zone of each private subnet, so a node can be placed in the zone the claim asks for.
+data "aws_subnet" "private" {
+  for_each = toset(local.private_subnet_ids)
+  id       = each.value
+}
+
 resource "random_integer" "subnet_index" {
   min = 0
-  max = length(local.infrastructure["private_subnet_ids"]) - 1
+  max = max(length(local.eligible_subnet_ids) - 1, 0)
 }
 
 resource "aws_instance" "this" {
@@ -61,6 +67,13 @@ resource "aws_instance" "this" {
   }
 
   iam_instance_profile = local.instance_profile_name
+
+  lifecycle {
+    precondition {
+      condition     = local.subnet_id != null
+      error_message = "No private subnet is in the zone the node claim asks for: ${join(", ", local.requested_zones)}."
+    }
+  }
 
   tags = {
     name = format("%s-worker-node", local.vcluster_name)
